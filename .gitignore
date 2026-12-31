@@ -1,0 +1,24 @@
+# --- 模型 / 数据 / 输出 / 缓存（不入库）---
+models/
+data/
+out/
+logs/
+cache/
+dist/
+*.safetensors
+*.ckpt
+*.onnx
+*.gguf
+*.pt
+*.pth
+*.mp3
+*.wav
+*.png
+*.jpg
+*.jpeg
+
+# --- Python 环境 ---
+.venv/
+__pycache__/
+*.pyc
+config.json
