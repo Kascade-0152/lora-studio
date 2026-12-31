@@ -1,0 +1,29 @@
+{
+  "models_dir": "",
+  "default_backend": "xpu",
+  "default_dtype": "auto",
+  "server_host": "127.0.0.1",
+  "server_port": 8790,
+  "threads_cpu": 10,
+  "train": {
+    "family": "sd15",
+    "rank": 16,
+    "alpha": 16,
+    "lr": 0.0001,
+    "repeats": 10,
+    "epochs": 5,
+    "resolution": 512,
+    "save_every": 200,
+    "log_every": 20,
+    "grad_checkpoint": true,
+    "target_steps": 1200
+  },
+  "caption": {
+    "trigger": "",
+    "template": "a photo of {trigger}, high quality",
+    "mode": "auto"
+  },
+  "tagger": {
+    "threshold": 0.35
+  }
+}
