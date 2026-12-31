@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRA Studio · SD1.5 / SDXL</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e5e7eb; --line2:#d1d5db;
+    --fg:#111827; --fg2:#6b7280; --fg3:#9ca3af;
+    --acc:#2563eb; --acc-bg:#eff6ff; --ok:#16a34a; --ok-bg:#f0fdf4;
+    --warn:#d97706; --warn-bg:#fffbeb; --err:#dc2626; --err-bg:#fef2f2;
+    --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--fg);
+    font:14px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line2);border-radius:9px;
+    background:#fff;color:var(--fg);padding:7px 13px;transition:.12s}
+  button:hover{border-color:#9ca3af;background:#f9fafb}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button.primary:hover{background:#1d4ed8}
+  button.ghost{border-color:transparent;background:transparent;color:var(--fg2)}
+  button.ghost:hover{background:#eef0f3;color:var(--fg)}
+  button.sm{padding:4px 9px;font-size:12px;border-radius:7px}
+  input,select{font:inherit;background:#fff;color:var(--fg);border:1px solid var(--line2);
+    border-radius:8px;padding:7px 9px;outline:none;width:100%;font-size:13px}
+  input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px #2563eb66}
+  input[type=checkbox]{width:auto;margin:0;accent-color:var(--acc)}
+  label{font-size:12px;color:var(--fg2);display:block;margin-bottom:3px}
+  header{max-width:1240px;margin:0 auto;padding:18px 20px 6px;display:flex;
+    align-items:baseline;gap:12px;flex-wrap:wrap}
+  header h1{margin:0;font-size:19px;font-weight:700;letter-spacing:.2px}
+  header .sub{color:var(--fg2);font-size:12.5px}
+  header .ver{margin-left:auto;color:var(--fg3);font-size:12px}
+  main{max-width:1240px;margin:0 auto;padding:10px 20px 40px;display:grid;
+    grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+  @media(max-width:980px){main{grid-template-columns:1fr}.side{position:static!important}}
+  .col{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
+  .card h2{margin:0 0 12px;font-size:13px;font-weight:650;color:var(--fg);
+    display:flex;align-items:center;gap:8px}
+  .card h2 .n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+    border-radius:50%;background:var(--acc-bg);color:var(--acc);font-size:11px;font-weight:700}
+  .card h2 .right{margin-left:auto;font-weight:400;color:var(--fg3);font-size:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .row > .grow{flex:1;min-width:140px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 12px}
+  .hint{color:var(--fg2);font-size:12px;line-height:1.55}
+  .mono{font-family:var(--mono);font-size:12px}
+  .pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:1px 9px;
+    font-size:11.5px;border:1px solid var(--line);color:var(--fg2);background:#fff;white-space:nowrap}
+  .pill.ok{color:var(--ok);border-color:#bbf7d0;background:var(--ok-bg)}
+  .pill.bad{color:var(--err);border-color:#fecaca;background:var(--err-bg)}
+  .pill.warn{color:var(--warn);border-color:#fde68a;background:var(--warn-bg)}
+  .pill.acc{color:var(--acc);border-color:#bfdbfe;background:var(--acc-bg)}
+
+  /* 素材缩略图 */
+  #thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:12px}
+  .thumb{position:relative;border:1px solid var(--line);border-radius:9px;overflow:hidden;
+    background:#f3f4f6;aspect-ratio:1/1}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .cap{position:absolute;right:4px;bottom:4px;font-size:10px;padding:0 5px;border-radius:5px;
+    background:#111827cc;color:#fff;line-height:16px}
+  .thumb .cap.no{background:#dc2626cc}
+
+  /* 设备卡片 */
+  .dev{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:11px;
+    padding:9px 11px;cursor:pointer;transition:.12s;margin-bottom:8px}
+  .dev:hover{border-color:#9ca3af}
+  .dev.sel{border-color:var(--acc);background:var(--acc-bg)}
+  .dev input{margin-top:3px}
+  .dev .t{font-size:13px;font-weight:600;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .dev .d{font-size:11.5px;color:var(--fg2);margin-top:2px}
+  .dev .cmd{font-family:var(--mono);font-size:11px;color:var(--fg2);margin-top:3px}
+
+  /* 右侧推算 */
+  .side{position:sticky;top:14px}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .tile{border:1px solid var(--line);border-radius:11px;padding:9px 11px;background:#fafafa}
+  .tile .k{font-size:11px;color:var(--fg2)}
+  .tile .v{font-size:18px;font-weight:700;margin-top:1px;line-height:1.2}
+  .tile .v small{font-size:11px;font-weight:500;color:var(--fg2);margin-left:3px}
+  .tile .s{font-size:11px;color:var(--fg2);margin-top:2px;line-height:1.4}
+  .tile.wide{grid-column:1/-1}
+  .warn-list{margin:10px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px}
+  .warn-list li{font-size:12px;color:#92400e;background:var(--warn-bg);border:1px solid #fde68a;
+    border-radius:8px;padding:6px 9px}
+  .bar{height:8px;background:#eef0f3;border-radius:99px;overflow:hidden;margin-top:10px}
+  .bar > i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+  #log{font-family:var(--mono);font-size:11px;line-height:1.45;background:#0f172a;color:#cbd5e1;
+    border-radius:10px;padding:9px 10px;height:180px;overflow:auto;white-space:pre-wrap;
+    word-break:break-all;margin-top:10px}
+  #chart{width:100%;height:70px;margin-top:8px;display:block;border:1px solid var(--line);
+    border-radius:9px;background:#fff}
+  .export-box{margin-top:10px;border:1px solid #bbf7d0;background:var(--ok-bg);border-radius:10px;
+    padding:9px 11px;font-size:12px}
+  .export-box code{font-family:var(--mono);font-size:11px;word-break:break-all}
+  .modal{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center;z-index:50}
+  .modal.show{display:flex}
+  .modal .box{background:#fff;border-radius:14px;width:min(560px,92vw);max-height:76vh;display:flex;
+    flex-direction:column;overflow:hidden;box-shadow:0 20px 60px #0004}
+  .modal .hd{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+  .modal .bd{padding:8px 10px;overflow:auto}
+  .dir-item{padding:7px 10px;border-radius:8px;cursor:pointer;font-size:13px;display:flex;gap:8px;align-items:center}
+  .dir-item:hover{background:#f3f4f6}
+  .modal .ft{padding:10px 16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+  details summary{cursor:pointer;color:var(--fg2);font-size:12px;user-select:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>LoRA Studio</h1>
+  <span class="sub">SD1.5 / SDXL 训练 · 核显(XPU) / CUDA / CPU · 自动打标 · 触发词 Markdown</span>
+  <span class="ver" id="ver"></span>
+</header>
+
+<main>
+  <!-- ===================== 左列 ===================== -->
+  <div class="col">
+
+    <!-- 1 训练素材 -->
+    <section class="card">
+      <h2><span class="n">1</span>训练素材 <span class="right" id="scanMeta"></span></h2>
+      <div class="row">
+        <input class="grow" id="folder" placeholder="素材文件夹路径，例如 D:\pics\mycat（里面放 jpg/png/webp，可带同名 .txt 描述）">
+        <button id="btnPick">选择文件夹…</button>
+        <button id="btnBrowse" class="ghost">浏览</button>
+        <button id="btnScan" class="primary">扫描</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div style="flex:1;min-width:150px">
+          <label>描述（caption）来源</label>
+          <select id="captionMode">
+            <option value="auto">auto：有 .txt 用现成描述，没有就写模板</option>
+            <option value="template">template：全部用下面的模板</option>
+            <option value="existing">existing：只用已有 .txt（缺的跳过）</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:140px">
+          <label>触发词（trigger）</label>
+          <input id="trigger" placeholder="例如 mycat_style / ragdoll cat">
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label>模板（{trigger} 会替换成触发词；仅在需要模板时生效）</label>
+        <input id="template" value="a photo of {trigger}, high quality">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnAutoTag" title="用 WD14 ONNX 模型给素材自动生成同名 .txt 打标（触发词 + Danbooru 标签）">自动打标（WD14）</button>
+        <label style="display:flex;gap:6px;align-items:center;margin:0">阈值
+          <input id="tagThreshold" type="number" step="0.05" min="0.05" max="0.95" style="width:74px">
+        </label>
+        <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--fg)">
+          <input type="checkbox" id="tagOverwrite"> 覆盖已有 .txt
+        </label>
+        <span class="hint" id="tagStatus" style="flex:1;min-width:120px"></span>
+      </div>
+      <div id="scanInfo" class="hint" style="margin-top:10px"></div>
+      <div id="thumbs"></div>
+    </section>
+
+    <!-- 2 基底模型 -->
+    <section class="card">
+      <h2><span class="n">2</span>基底模型 <span class="right" id="modelsDirMeta"></span></h2>
+      <div class="row">
+        <div style="width:150px">
+          <label>模型族</label>
+          <select id="family">
+            <option value="sd15">SD1.5</option>
+            <option value="sdxl">SDXL</option>
+          </select>
+        </div>
+        <div class="grow">
+          <label>底模（models/ 里自动扫描到的模型）</label>
+          <select id="modelSel"></select>
+        </div>
+      </div>
+      <div id="modelBox" class="hint" style="margin-top:10px">检测中…</div>
+    </section>
+
+    <!-- 3 运行设备 -->
+    <section class="card">
+      <h2><span class="n">3</span>运行设备 <span class="right" id="envMeta"></span></h2>
+      <div id="devices"></div>
+      <div class="row" style="margin-top:6px">
+        <div style="flex:1;min-width:130px">
+          <label>精度</label>
+          <select id="dtype">
+            <option value="auto">auto（GPU→fp16，CPU→fp32）</option>
+            <option value="fp16">fp16</option>
+            <option value="bf16">bf16</option>
+            <option value="fp32">fp32</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:120px">
+          <label>CPU 线程（仅 CPU 模式）</label>
+          <input id="threads" type="number" min="1" max="64">
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 训练配置 -->
+    <section class="card">
+      <h2><span class="n">4</span>训练配置</h2>
+      <div class="grid3">
+        <div>
+          <label>输出名称（data/out 子目录）</label>
+          <input id="name" placeholder="例如 mycat">
+        </div>
+        <div>
+          <label>rank / alpha</label>
+          <div class="row" style="gap:6px">
+            <input id="rank" type="number" min="1" max="128">
+            <input id="alpha" type="number" min="1" max="128">
+          </div>
+        </div>
+        <div>
+          <label>学习率 lr</label>
+          <input id="lr" type="number" step="0.00001" min="0.000001">
+        </div>
+        <div>
+          <label>每张图重复（repeats）</label>
+          <input id="repeats" type="number" min="1" max="1000">
+        </div>
+        <div>
+          <label>轮数（epochs）</label>
+          <input id="epochs" type="number" min="1" max="1000">
+        </div>
+        <div>
+          <label>目标总步数（用于反推图片数）</label>
+          <input id="targetSteps" type="number" min="100" step="100">
+        </div>
+        <div>
+          <label>分桶分辨率</label>
+          <select id="resolution">
+            <option value="512">512 档（SD1.5 原生）</option>
+            <option value="768">768 档（更吃显存）</option>
+            <option value="1024">1024 档（SDXL 原生）</option>
+          </select>
+        </div>
+        <div>
+          <label>保存间隔（步）</label>
+          <input id="saveEvery" type="number" min="0">
+        </div>
+        <div>
+          <label>日志间隔（步）</label>
+          <input id="logEvery" type="number" min="1">
+        </div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label style="display:flex;gap:6px;align-items:center;margin:0;font-size:12.5px;color:var(--fg)">
+          <input type="checkbox" id="manualStepsOn"> 手动指定总步数
+        </label>
+        <input id="manualSteps" type="number" min="1" style="width:120px" disabled>
+        <label style="display:flex;gap:6px;align-items:center;margin:0 0 0 14px;font-size:12.5px;color:var(--fg)">
+          <input type="checkbox" id="gradCkpt"> 梯度检查点（省显存/内存）
+        </label>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        步数 = 图片数 × repeats × epochs（不开手动步数时）。SD1.5 LoRA 常用总步数 800–1500、rank 8–16；SDXL 常用 1000–2200、rank 16–32。
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================== 右列（推算 + 训练） ===================== -->
+  <div class="col side">
+    <section class="card">
+      <h2>推算 <span class="right" id="estBasis"></span></h2>
+      <div class="tiles">
+        <div class="tile">
+          <div class="k">训练步数</div>
+          <div class="v" id="tSteps">—</div>
+          <div class="s" id="tStepsSub"></div>
+        </div>
+        <div class="tile">
+          <div class="k" id="tMemK">显存占用估计</div>
+          <div class="v" id="tMem">—</div>
+          <div class="s" id="tMemSub"></div>
+        </div>
+        <div class="tile wide">
+          <div class="k">需要多少张图片</div>
+          <div class="v" id="tImgs" style="font-size:15px">—</div>
+          <div class="s" id="tImgsSub"></div>
+        </div>
+        <div class="tile wide">
+          <div class="k">预计耗时</div>
+          <div class="v" id="tTime" style="font-size:15px">—</div>
+          <div class="s" id="tTimeSub"></div>
+        </div>
+      </div>
+      <ul class="warn-list" id="warns"></ul>
+
+      <div class="row" style="margin-top:14px">
+        <button class="primary" id="btnStart" style="flex:1;padding:10px">开始训练</button>
+        <button id="btnPrepare" title="只做素材预处理（分桶 + caption）">仅准备素材</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="ghost sm" id="btnCancel" style="display:none">取消训练</button>
+        <button class="ghost sm" id="btnExport" style="display:none">重新导出 LoRA</button>
+        <span class="pill" id="jobPill" style="margin-left:auto">空闲</span>
+      </div>
+
+      <div id="progressWrap" style="display:none">
+        <div class="bar"><i id="barFill"></i></div>
+        <div class="hint" id="stepInfo" style="margin-top:6px"></div>
+        <canvas id="chart" width="640" height="140"></canvas>
+      </div>
+
+      <div id="exportBox" class="export-box" style="display:none"></div>
+      <div id="mdBox" style="display:none;margin-top:10px;border:1px solid #bfdbfe;background:var(--acc-bg);border-radius:10px;padding:9px 11px">
+        <div class="row" style="gap:8px">
+          <b style="font-size:12px">触发词 Markdown（激活提示词）</b>
+          <button class="sm" id="btnMdCopy" style="margin-left:auto">复制</button>
+          <button class="sm" id="btnMdDownload">下载 .md</button>
+        </div>
+        <pre id="mdPre" class="mono" style="max-height:220px;overflow:auto;white-space:pre-wrap;margin:8px 0 0;font-size:11.5px;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px"></pre>
+      </div>
+      <pre id="log" style="display:none"></pre>
+    </section>
+  </div>
+</main>
+
+<!-- 目录浏览器 -->
+<div class="modal" id="browseModal">
+  <div class="box">
+    <div class="hd">
+      <strong style="font-size:13px">浏览文件夹</strong>
+      <span class="hint mono" id="browsePath" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+      <button class="sm" id="browseUp">上一级</button>
+    </div>
+    <div class="bd" id="browseList"></div>
+    <div class="ft">
+      <button id="browseCancel" class="ghost">取消</button>
+      <button id="browsePick" class="primary">选择当前目录</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const S = {
+  state: null, scan: null, estimate: null,
+  backend: 'xpu', job: null, polling: null, browseDir: '', browseParent: '',
+};
+
+const fmt = (v, n=1) => (v === null || v === undefined || v === '') ? '—' : Number(v).toFixed(n);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function cfg() {
+  const manual = $('manualStepsOn').checked && Number($('manualSteps').value) > 0;
+  return {
+    folder: $('folder').value.trim(),
+    name: $('name').value.trim(),
+    family: $('family').value,
+    model: $('modelSel').value,
+    backend: S.backend,
+    dtype: $('dtype').value,
+    caption_mode: $('captionMode').value,
+    trigger: $('trigger').value.trim(),
+    template: $('template').value,
+    resolution: Number($('resolution').value),
+    repeats: Number($('repeats').value),
+    epochs: Number($('epochs').value),
+    rank: Number($('rank').value),
+    alpha: Number($('alpha').value),
+    lr: Number($('lr').value),
+    save_every: Number($('saveEvery').value),
+    log_every: Number($('logEvery').value),
+    grad_checkpoint: $('gradCkpt').checked,
+    target_steps: Number($('targetSteps').value),
+    images: S.scan ? S.scan.images : 0,
+    manual_steps: manual ? Number($('manualSteps').value) : 0,
+    threads: Number($('threads').value),
+  };
+}
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+  };
+  const r = await fetch(path, opt);
+  return await r.json();
+}
+
+/* ---------------- 初始化 ---------------- */
+async function init() {
+  const st = await api('/api/state');
+  S.state = st;
+  $('ver').textContent = 'v' + st.version;
+  const c = st.config, t = c.train;
+  $('name').value = '';
+  $('rank').value = t.rank; $('alpha').value = t.alpha;
+  $('lr').value = t.lr; $('repeats').value = t.repeats; $('epochs').value = t.epochs;
+  $('resolution').value = String(t.resolution);
+  $('saveEvery').value = t.save_every; $('logEvery').value = t.log_every;
+  $('gradCkpt').checked = !!t.grad_checkpoint;
+  $('targetSteps').value = t.target_steps;
+  $('trigger').value = t.trigger || '';
+  $('template').value = t.template || 'a photo of {trigger}, high quality';
+  $('captionMode').value = t.caption_mode || 'auto';
+  $('dtype').value = c.default_dtype || 'auto';
+  $('threads').value = c.threads_cpu || 10;
+  S.backend = c.default_backend || 'xpu';
+
+  // 模型注册表
+  S.models = st.models || []; S.vaes = st.vaes || []; S.tagger = st.tagger || null;
+  $('modelsDirMeta').textContent = 'models: ' + (st.models_dir || '');
+  $('tagThreshold').value = (t.tagger_threshold !== undefined) ? t.tagger_threshold : 0.35;
+  $('family').value = (t.family === 'sdxl') ? 'sdxl' : 'sd15';
+  if (!S.models.some(m => m.family === $('family').value)) {
+    const other = S.models.find(m => m.family !== $('family').value);
+    if (other) $('family').value = other.family;
+  }
+  applyFamilyDefaults();
+  renderModels();
+
+  // 设备列表
+  renderDevices(st.env, st.nvidia_smi);
+  // 事件
+  bind();
+  // 上次任务
+  if (st.job) { S.job = st.job; renderJob(st.job); if (st.job.state === 'running') startPolling();
+    if (st.job.trigger_md) showTriggerMd(st.job.trigger_md);
+    else if (st.job.kind === 'train' && st.job.state === 'done' && st.job.name) {
+      api('/api/trigger-md?name=' + encodeURIComponent(st.job.name)).then(r => { if (r.ok) showTriggerMd(r); });
+    }
+  }
+  refreshEstimate();
+}
+
+function applyFamilyDefaults() {
+  const fam = $('family').value;
+  const sel = $('resolution');
+  if (fam === 'sdxl') {
+    sel.innerHTML = '<option value="1024">1024 档（SDXL 原生）</option>';
+  } else {
+    sel.innerHTML = '<option value="512">512 档（SD1.5 原生）</option><option value="768">768 档（更吃显存）</option>';
+  }
+}
+
+function renderModels() {
+  const fam = $('family').value;
+  const list = (S.models || []).filter(m => m.family === fam);
+  const sel = $('modelSel');
+  sel.innerHTML = '';
+  if (list.length) {
+    for (const m of list) {
+      const o = document.createElement('option');
+      o.value = m.id;
+      o.textContent = `${m.id} · ${m.kind} · ${m.size_gb} GB`;
+      sel.appendChild(o);
+    }
+  } else {
+    const o = document.createElement('option');
+    o.value = ''; o.textContent = `（${fam === 'sdxl' ? 'SDXL' : 'SD1.5'} 底模缺失）`; o.disabled = true;
+    sel.appendChild(o);
+  }
+  const box = $('modelBox');
+  const tag = S.tagger ? `<span class="pill ok">自动打标模型 ${esc(S.tagger.id)}</span>`
+                       : `<span class="pill warn">自动打标未装（python scripts\\download_models.py --set tagger）</span>`;
+  const vae = (S.vaes || []).length ? `<span class="pill ok">VAE ${esc(S.vaes[0].id)}</span>` : '';
+  const cur = list.find(m => m.id === sel.value) || list[0];
+  const miss = !list.length
+    ? `<div style="margin-top:6px">没有 ${fam === 'sdxl' ? 'SDXL' : 'SD1.5'} 底模。在项目根目录运行：` +
+      `<span class="mono">python scripts\\download_models.py --set ${fam === 'sdxl' ? 'animagine' : 'sd15'}</span>` +
+      `（或 --set sdxl-base / --list 看清单），然后刷新本页。</div>`
+    : '';
+  box.innerHTML = `<div class="row" style="gap:8px">${tag} ${vae}</div>` +
+    (cur ? `<div class="hint" style="margin-top:6px">当前底模路径：<span class="mono">${esc(cur.path)}</span></div>` : '') + miss;
+}
+
+function showTriggerMd(md) {
+  if (!md || !md.content) return;
+  $('mdBox').style.display = 'block';
+  $('mdPre').textContent = md.content;
+  $('btnMdCopy').textContent = '复制';
+  S.md = md;
+}
+
+async function doAutoTag() {
+  const folder = $('folder').value.trim();
+  if (!folder) { alert('请先选择素材文件夹'); return; }
+  if (!S.tagger) {
+    alert('还没有自动打标模型：在项目根目录运行  python scripts\\download_models.py --set tagger  后重启/刷新本页');
+    return;
+  }
+  $('btnAutoTag').disabled = true;
+  $('tagStatus').textContent = '打标中…（首次加载模型约几秒，每张约 0.3–1 秒）';
+  const r = await api('/api/autotag', {
+    folder, trigger: $('trigger').value.trim(),
+    threshold: Number($('tagThreshold').value) || 0.35,
+    overwrite: $('tagOverwrite').checked,
+  });
+  $('btnAutoTag').disabled = false;
+  if (r.ok) {
+    $('tagStatus').innerHTML = `<span class="pill ok">打标完成</span> 新写 ${r.tagged} 张 · 跳过 ${r.skipped} 张` +
+      (r.failed ? ` · 失败 ${r.failed} 张` : '');
+    doScan();
+  } else {
+    $('tagStatus').innerHTML = '<span style="color:var(--err)">' + esc(r.error || '打标失败') + '</span>';
+  }
+}
+
+function renderDevices(env, nvidiaSmi) {
+  $('envMeta').innerHTML = env.torch
+    ? `<span class="pill ${env.torch_build==='xpu'?'acc':''}">torch ${esc(env.torch)}</span> ` +
+      (env.xpu_available ? `<span class="pill ok">XPU: ${esc(env.xpu_device||'可用')}</span> ` : '') +
+      (env.cuda_available ? `<span class="pill ok">CUDA: ${esc(env.cuda_device||'可用')}</span>` : '')
+    : `<span class="pill bad">torch 未安装</span>`;
+  const box = $('devices');
+  box.innerHTML = '';
+  for (const b of env.backends) {
+    const el = document.createElement('div');
+    el.className = 'dev' + (S.backend === b.id ? ' sel' : '');
+    el.dataset.id = b.id;
+    const badge = b.available
+      ? '<span class="pill ok">可用</span>'
+      : `<span class="pill ${b.id==='xpu'?'warn':'bad'}">${b.id==='xpu'?'未安装 XPU 轮子':'未安装'}</span>`;
+    el.innerHTML =
+      `<input type="radio" name="dev" ${S.backend===b.id?'checked':''}>` +
+      `<div style="flex:1"><div class="t">${esc(b.label)} ${badge}</div>` +
+      `<div class="d">${esc(b.hint)}</div>` +
+      (b.available ? '' : `<div class="cmd">${esc(b.install)}　（${esc(b.reason||'')}）</div>`) +
+      `</div>`;
+    el.onclick = () => { S.backend = b.id; renderDevices(env, nvidiaSmi); refreshEstimate(); };
+    box.appendChild(el);
+  }
+}
+
+function bind() {
+  $('btnPick').onclick = async () => {
+    $('btnPick').disabled = true; $('btnPick').textContent = '请在弹窗里选择…';
+    const r = await api('/api/pick-folder', {});
+    $('btnPick').disabled = false; $('btnPick').textContent = '选择文件夹…';
+    if (r.ok && r.path) { $('folder').value = r.path; doScan(); }
+    else if (!r.ok && r.error) alert('无法打开文件夹选择窗口：' + r.error + '\n可以直接粘贴路径或用「浏览」。');
+  };
+  $('btnScan').onclick = doScan;
+  $('folder').addEventListener('keydown', e => { if (e.key === 'Enter') doScan(); });
+  $('btnBrowse').onclick = () => openBrowse($('folder').value.trim());
+  $('browseUp').onclick = () => openBrowse(S.browseParent || S.browseDir);
+  $('browseCancel').onclick = () => $('browseModal').classList.remove('show');
+  $('browsePick').onclick = () => { $('folder').value = S.browseDir; $('browseModal').classList.remove('show'); doScan(); };
+  for (const id of ['repeats','epochs','rank','alpha','lr','resolution','gradCkpt','manualStepsOn','manualSteps','targetSteps','dtype'])
+    $(id).addEventListener('input', () => { if (id === 'manualStepsOn') $('manualSteps').disabled = !$('manualStepsOn').checked; refreshEstimate(); });
+  $('manualStepsOn').addEventListener('change', () => { $('manualSteps').disabled = !$('manualStepsOn').checked; refreshEstimate(); });
+  $('family').addEventListener('change', () => { applyFamilyDefaults(); renderModels(); refreshEstimate(); });
+  $('modelSel').addEventListener('change', () => { renderModels(); refreshEstimate(); });
+  $('btnAutoTag').onclick = doAutoTag;
+  $('btnMdCopy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('mdPre').textContent);
+      $('btnMdCopy').textContent = '已复制'; setTimeout(() => $('btnMdCopy').textContent = '复制', 1200);
+    } catch (e) { /* ignore */ }
+  };
+  $('btnMdDownload').onclick = () => {
+    const blob = new Blob([$('mdPre').textContent], {type: 'text/markdown'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = ((S.job && S.job.name) || 'lora') + '.md'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+  $('btnStart').onclick = () => startJob(false);
+  $('btnPrepare').onclick = () => startJob(true);
+  $('btnCancel').onclick = async () => { await api('/api/cancel', {}); };
+  $('btnExport').onclick = async () => {
+    const name = $('name').value.trim() || (S.job && S.job.name);
+    if (!name) return;
+    $('btnExport').disabled = true;
+    const r = await api('/api/export', {name});
+    $('btnExport').disabled = false;
+    if (r.ok) { showExport(r.result); } else alert(r.error || '导出失败');
+  };
+}
+
+async function doScan() {
+  const folder = $('folder').value.trim();
+  if (!folder) return;
+  $('scanInfo').textContent = '扫描中…';
+  const r = await api('/api/scan', {folder});
+  if (!r.ok) { $('scanInfo').textContent = '扫描失败：' + (r.error || ''); return; }
+  S.scan = r;
+  $('scanMeta').innerHTML = r.images
+    ? `<span class="pill acc">${r.images} 张</span> <span class="pill">${r.with_caption} 张有 .txt</span>` +
+      (r.min_side ? ` <span class="pill">短边 ${r.min_side}–${r.max_side}px</span>` : '') +
+      ` <span class="pill">${r.total_mb} MB</span>`
+    : '';
+  const parts = [];
+  if (!r.exists) parts.push('<span style="color:var(--err)">目录不存在</span>');
+  if (r.images) {
+    parts.push(`共 <b>${r.images}</b> 张图片（${r.total_mb} MB）；有描述 .txt：<b>${r.with_caption}</b> 张，缺描述：<b>${r.without_caption}</b> 张。`);
+    if (r.too_small) parts.push(`其中 <b>${r.too_small}</b> 张短边 < 512px（预处理时会放大，可能发糊）。`);
+    if (r.images < 8) parts.push('<span style="color:var(--warn)">图片少于 8 张，容易过拟合，建议 ≥15 张。</span>');
+    parts.push('预处理会统一转 RGB/JPG 并按所选分辨率分桶（不拉伸）；还没有 .txt 的图可以点「自动打标（WD14）」。');
+  } else if (r.exists) parts.push('这个目录（含子目录）里没有找到 jpg / png / webp / bmp 图片。');
+  $('scanInfo').innerHTML = parts.join(' ');
+  $('thumbs').innerHTML = (r.samples || []).map(s =>
+    `<div class="thumb" title="${esc(s.name)}"><img loading="lazy" src="/api/thumb?path=${encodeURIComponent(s.path)}">` +
+    `<span class="cap ${s.has_txt?'':'no'}">${s.has_txt?'txt':'无描述'}</span></div>`).join('');
+  refreshEstimate();
+}
+
+async function openBrowse(folder) {
+  const r = await api('/api/browse', {folder: folder || ''});
+  if (!r.ok) return;
+  S.browseDir = r.folder; S.browseParent = r.parent;
+  $('browsePath').textContent = r.folder;
+  $('browseList').innerHTML = r.dirs.map(d =>
+    `<div class="dir-item" data-p="${esc(d.path)}">📁 ${esc(d.name)}</div>`).join('') ||
+    '<div class="hint" style="padding:10px">（没有子文件夹）</div>';
+  $('browseList').querySelectorAll('.dir-item').forEach(el => el.onclick = () => openBrowse(el.dataset.p));
+  $('browseModal').classList.add('show');
+}
+
+/* ---------------- 推算 ---------------- */
+let estTimer = null;
+function refreshEstimate() {
+  clearTimeout(estTimer);
+  estTimer = setTimeout(async () => {
+    const r = await api('/api/estimate', cfg());
+    if (!r.ok) return;
+    S.estimate = r.estimate;
+    renderEstimate(r.estimate);
+  }, 120);
+}
+
+function renderEstimate(e) {
+  const st = e.steps, mem = e.memory, im = e.images, tm = e.time;
+  $('tSteps').innerHTML = `${st.total || 0}<small>步</small>`;
+  $('tStepsSub').textContent = st.total
+    ? `${st.formula} · 每张约 ${st.steps_per_image} 步`
+    : '先选择素材并填写 repeats / epochs';
+  $('tMemK').textContent = mem.label;
+  $('tMem').innerHTML = `${fmt(mem.gb)}<small>${mem.unit.startsWith('GB') ? 'GB' : ''}</small>`;
+  $('tMemSub').textContent = `${mem.unit.replace('GB ','')} · ${mem.tier}占用 · ${mem.basis}` +
+    (mem.hint ? ` · ${mem.hint}` : '');
+  $('tImgs').textContent = im.for_target ? `${im.target_steps} 步 → 需要 ${im.for_target} 张` : '—';
+  $('tImgsSub').textContent = `推荐 ${im.recommended.ideal}；当前 ${im.current} 张。` + im.text;
+  $('tTime').textContent = tm.eta_text || '—';
+  $('tTimeSub').textContent = tm.basis;
+  $('estBasis').textContent = mem.basis.includes('实测') ? '含实测基准' : '估算';
+  $('warns').innerHTML = (e.warnings || []).map(w => `<li>${esc(w)}</li>`).join('');
+}
+
+/* ---------------- 训练控制 ---------------- */
+async function startJob(prepareOnly) {
+  const c = cfg();
+  if (!c.name) { alert('请填写输出名称（例如 mycat）'); return; }
+  if (!c.folder && !c.skip_prepare) { alert('请先选择训练素材文件夹'); return; }
+  c.prepare_only = prepareOnly;
+  $('btnStart').disabled = true; $('btnPrepare').disabled = true;
+  const r = await api('/api/start', c);
+  if (!r.ok) {
+    $('btnStart').disabled = false; $('btnPrepare').disabled = false;
+    alert(r.error || '启动失败');
+    return;
+  }
+  $('exportBox').style.display = 'none';
+  $('mdBox').style.display = 'none';
+  $('log').style.display = 'block'; $('log').textContent = '';
+  $('progressWrap').style.display = 'block';
+  $('jobPill').className = 'pill acc'; $('jobPill').textContent = prepareOnly ? '准备素材中…' : '启动中…';
+  startPolling();
+}
+
+function startPolling() {
+  if (S.polling) clearInterval(S.polling);
+  S.polling = setInterval(pollJob, 900);
+  pollJob();
+}
+
+async function pollJob() {
+  const r = await api('/api/job');
+  if (!r.ok) return;
+  const j = r.job;
+  if (!j) return;
+  S.job = j;
+  renderJob(j);
+  const running = j.state === 'running';
+  $('btnCancel').style.display = running ? '' : 'none';
+  if (!running) {
+    clearInterval(S.polling); S.polling = null;
+    $('btnStart').disabled = false; $('btnPrepare').disabled = false;
+    if (j.state === 'done') {
+      $('jobPill').className = 'pill ok'; $('jobPill').textContent = `完成 (${j.kind === 'prepare' ? '素材已准备' : '训练完成'})`;
+      $('btnExport').style.display = j.kind === 'train' ? '' : 'none';
+      if (j.export) showExport(j.export);
+      if (j.trigger_md) showTriggerMd(j.trigger_md);
+      else if (j.kind === 'train' && j.name) {
+        const mdr = await api('/api/trigger-md?name=' + encodeURIComponent(j.name));
+        if (mdr.ok) showTriggerMd(mdr);
+      }
+    } else if (j.state === 'cancelled') {
+      $('jobPill').className = 'pill warn'; $('jobPill').textContent = '已取消';
+      $('btnExport').style.display = '';
+    } else {
+      $('jobPill').className = 'pill bad'; $('jobPill').textContent = '出错：' + (j.error || ('退出码 ' + j.rc));
+    }
+  } else {
+    $('jobPill').className = 'pill acc';
+    $('jobPill').textContent = j.phase === 'train' ? '训练中…' : (j.phase === 'export' ? '导出中…' : (j.phase === 'prepare' ? '预处理素材…' : '运行中…'));
+  }
+}
+
+function renderJob(j) {
+  $('log').style.display = 'block';
+  $('log').textContent = (j.log_tail || []).slice(-120).join('\n');
+  $('log').scrollTop = $('log').scrollHeight;
+  const p = j.progress || {};
+  $('progressWrap').style.display = 'block';
+  if (p.stage === 'train' && p.total) {
+    const pct = Math.min(100, 100 * p.step / p.total);
+    $('barFill').style.width = pct + '%';
+    const eta = (p.avg_sec_per_step && p.step < p.total) ? (p.total - p.step) * p.avg_sec_per_step : null;
+    $('stepInfo').innerHTML =
+      `step <b>${p.step}</b> / ${p.total}　loss <b>${fmt(p.loss, 4)}</b>　lr ${p.lr}　` +
+      `${fmt(p.sec_per_step, 2)} s/步（均 ${fmt(p.avg_sec_per_step, 2)}）` +
+      (eta ? `　剩余约 ${fmt(eta / 60, 1)} 分钟` : '') +
+      (p.device_mem_gb ? `　显存 ${p.device_mem_gb} GB` : '') +
+      (p.avail_gb ? `　可用内存 ${p.avail_gb} GB` : '');
+    drawChart(p.losses_tail || []);
+  } else if (p.stage === 'cache') {
+    $('barFill').style.width = Math.min(100, 100 * p.done / Math.max(1, p.total)) + '%';
+    $('stepInfo').textContent = `预计算 VAE/CLIP 缓存 ${p.done}/${p.total}…`;
+  } else if (j.state === 'done') {
+    $('barFill').style.width = '100%';
+  }
+}
+
+function showExport(res) {
+  if (!res || !res.files) return;
+  const box = $('exportBox');
+  box.style.display = 'block';
+  box.innerHTML = '<b>LoRA 已导出（检查点 ' + esc(res.ckpt) + '，alpha=' + esc(res.alpha) + '）</b><br>' +
+    res.files.map(f => `· ${esc(f.label)}：<code>${esc(f.path)}</code>（${f.size_mb} MB）`).join('<br>') +
+    '<br><span class="hint">ComfyUI / WebUI 用 kohya 格式；diffusers 用 load_lora_weights；peft 给 HF peft。</span>';
+}
+
+function drawChart(vals) {
+  const cv = $('chart'); if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = '#eef0f3'; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { const y = H * i / 4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  if (!vals || vals.length < 2) return;
+  const mn = Math.min(...vals), mx = Math.max(...vals), pad = (mx - mn) * 0.1 || 0.01;
+  const x = (i) => 8 + (W - 16) * i / (vals.length - 1);
+  const y = (v) => H - 8 - (H - 16) * (v - (mn - pad)) / ((mx + pad) - (mn - pad));
+  ctx.beginPath(); ctx.strokeStyle = '#2563eb'; ctx.lineWidth = 2;
+  vals.forEach((v, i) => i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)));
+  ctx.stroke();
+  ctx.fillStyle = '#6b7280'; ctx.font = '12px system-ui';
+  ctx.fillText('loss ' + mx.toFixed(3), 10, 14);
+  ctx.fillText(mn.toFixed(3), 10, H - 6);
+}
+
+init().catch(e => { document.body.insertAdjacentHTML('beforeend', '<pre style="color:#b91c1c;padding:20px">' + esc(e.stack || e) + '</pre>'); });
+</script>
+</body>
+</html>
