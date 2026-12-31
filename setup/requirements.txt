@@ -1,0 +1,10 @@
+# LoRA Studio 依赖（torch 由 setup/install_backend.ps1 按后端单独安装）
+diffusers>=0.31
+transformers>=4.44
+peft>=0.13
+accelerate>=1.0
+safetensors>=0.4
+pillow>=10
+numpy>=1.26
+huggingface_hub>=0.23
+onnxruntime>=1.17
