@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import traceback
@@ -19,6 +20,9 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
+
+# Apple Silicon (MPS)：个别算子未在 Metal 实现时自动回落到 CPU（须在 import torch 之前设置）
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 
 from lora_studio import config as C  # noqa: E402
 from lora_studio import dataset_core, export_core, train_core, trigger_md  # noqa: E402
@@ -37,7 +41,7 @@ def main() -> int:
     ap.add_argument("--model", default="", help="模型 id（models/ 里扫描到的名字）或路径；空=按 family 自动选第一个")
     ap.add_argument("--vae", default="", help="SDXL 可选 VAE 路径（空=自动找 models/*vae*.safetensors）")
     ap.add_argument("--backend", default="xpu",
-                    help="xpu | cu130 | cu126 | cu118 | cpu")
+                    help="xpu | cu130 | cu126 | cu118 | mps | cpu")
     ap.add_argument("--dtype", default="auto", help="auto | fp16 | bf16 | fp32")
     ap.add_argument("--trigger", default="")
     ap.add_argument("--negative", default="", help="写进触发词 md 的推荐负提示词（空=默认）")
