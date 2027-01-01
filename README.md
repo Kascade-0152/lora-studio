@@ -1,11 +1,12 @@
 # LoRA Studio — SD1.5 / SDXL LoRA 训练工坊（WebUI）
 
-**Local WebUI LoRA trainer for SD1.5 & SDXL on Intel Arc iGPU (PyTorch XPU) / NVIDIA CUDA / CPU — with WD14 auto-tagging, official base-model downloader, time estimator and trigger-word Markdown export. Ships no model weights.**
+**Local WebUI LoRA trainer for SD1.5 & SDXL on Intel Arc iGPU (PyTorch XPU) / NVIDIA CUDA / Apple Silicon (Metal / MPS, M1–M6) / CPU — with WD14 auto-tagging, official base-model downloader, time estimator and trigger-word Markdown export. Ships no model weights.**
 
-一套在 Windows 上开箱用的 LoRA 训练工具：**SD1.5 与 SDXL 双模型族**，网页界面选素材文件夹 / 精度 / 步数，实时预估训练时间，支持 **WD14 自动打标**、从**官方地址自动下载底模**，训练完自动导出三种 LoRA 格式并生成一份包含**激活提示词**的 Markdown。**本项目不包含任何模型权重。**
+一套开箱用的 LoRA 训练工具（Windows / macOS）：**SD1.5 与 SDXL 双模型族**，网页界面选素材文件夹 / 精度 / 步数，实时预估训练时间，支持 **WD14 自动打标**、从**官方地址自动下载底模**，训练完自动导出三种 LoRA 格式并生成一份包含**激活提示词**的 Markdown。**本项目不包含任何模型权重。**
 
 > ⚠️ 关于「三个训练模式」：Vulkan / OpenVINO 是**推理**后端（stable-diffusion.cpp / OpenVINO GenAI 只做推理，PyTorch 训练没有 Vulkan 后端）；
-> 本工具的训练后端是 **核显 XPU（Intel Arc，torch+xpu）· NVIDIA CUDA（cu118/cu126/cu130）· CPU**。
+> 本工具的训练后端是 **核显 XPU（Intel Arc，torch+xpu）· NVIDIA CUDA（cu118/cu126/cu130）· Apple Silicon MPS（Metal，M1–M6）· CPU**。
+> Apple 芯片上没有 OpenVINO / Vulkan，训练走 PyTorch 的 **MPS（Metal GPU）** 后端（macOS 13+）。
 
 ## 功能
 
@@ -13,7 +14,7 @@
   - 素材文件夹：原生「选择文件夹…」弹窗 / 浏览 / 粘贴路径 → 自动扫描（数量、有/无 .txt、分辨率、缩略图）
   - **自动打标（WD14 ONNX）**：一键给素材生成同名 `.txt`（触发词 + Danbooru 标签）；阈值 / 覆盖可调（约 0.5 秒/张，CPU）
   - 基底模型：`models/` 自动扫描（SD1.5 / SDXL 自动识别，diffusers 目录或单文件 .safetensors），模型族 / 底模下拉选择
-  - 运行设备：核显 XPU / CUDA / CPU 五后端单选 + 可用性探测；**精度** auto / fp16 / bf16 / fp32
+  - 运行设备：核显 XPU / NVIDIA CUDA（cu130/cu126/cu118）/ **Apple Silicon MPS（Metal，M1–M6）** / CPU 六后端单选 + 可用性探测；**精度** auto / fp16 / bf16 / fp32
   - 训练配置：输出名、rank/alpha、lr、repeats、epochs、**手动指定总步数**、分桶分辨率（SD1.5 512/768，SDXL 1024）、保存/日志间隔、梯度检查点
   - **推算（随配置实时刷新）**：训练步数、内存/显存占用、需要多少张图、**预计训练耗时**；告警提示
   - 训练：进度条、**loss 曲线**、实时 s/步 与**剩余时间 ETA**、显存/可用内存、日志；可取消、可续训
@@ -34,6 +35,10 @@
 例：SDXL 30 张 × repeats 10 × epochs 7 = **2100 步 ≈ 1.3 小时**（XPU）；SD1.5 1200 步 ≈ 14 分钟（XPU）。
 首次训练各分辨率桶会各花一次 7–10 秒做 XPU 内核编译，之后稳态。自动打标（WD14 swinv2-v3）：~0.5 秒/张（CPU）。
 
+**Apple Silicon / M6（PyTorch MPS，Metal）**：作者没有 Mac，**未在真机实测**。估算器按 SD1.5 ≈1.8 秒/步 @512、SDXL ≈5.0 秒/步 @1024 起算，训练开始后按实测 s/步自动更新 ETA。
+- M6 统一内存最高 32GB（170 GB/s）：SDXL 1024 + 梯度检查点统一内存占用约 11GB+ → 建议 24GB/32GB 版本；16GB 版本建议 SD1.5 或降低分辨率
+- MPS 的 autocast 只支持 fp16：`auto` / `bf16` 在 MPS 上一律按 fp16 运行；个别算子未在 Metal 实现时自动回落 CPU（已默认设置 `PYTORCH_ENABLE_MPS_FALLBACK=1`）
+
 ## 目录结构
 
 ```
@@ -52,10 +57,12 @@ lora-studio/
 │  └─ export_core.py      peft → kohya / diffusers 导出
 ├─ web/index.html         简约 UI（单文件，无外部资源）
 ├─ scripts/download_models.py  官方底模 / VAE / 打标模型下载器
-├─ setup/install_backend.ps1   安装训练后端（xpu / cu130 / cu126 / cu118 / cpu）
+├─ setup/install_backend.ps1   安装训练后端（Windows：xpu / cu130 / cu126 / cu118 / cpu）
+├─ setup/install_backend.sh    安装训练后端（macOS / Linux：mps / cpu / cu130 / cu126 / cu118）
 ├─ config.example.json    配置模板
 ├─ package.py             打包 dist/lora-studio-<ver>.zip
 ├─ start.bat              Windows 双击启动
+├─ start.sh               macOS / Linux 启动脚本
 ├─ models/                （自行下载）底模 / VAE / tagger —— 不入库
 ├─ data/<name>/dataset/   预处理后的分桶数据
 ├─ out/<name>/            cache / ckpt-XXXXX / export / <name>.md（触发词）/ diffusers-adapter
@@ -69,6 +76,11 @@ lora-studio/
 ```powershell
 .\setup\install_backend.ps1 -Backend xpu     # Intel Arc 核显（torch+xpu，本机 B370）
 .\setup\install_backend.ps1 -Backend cu126   # NVIDIA CUDA（可选 cu130 / cu118 / cpu）
+```
+```bash
+# macOS / Apple Silicon（M1–M6，Metal / MPS）
+chmod +x setup/install_backend.sh start.sh
+./setup/install_backend.sh mps               # 建 .venv + PyPI 默认 torch（macOS arm64 轮子自带 MPS）+ 依赖
 ```
 脚本在应用目录建 `.venv`，安装 torch + diffusers / transformers / peft / accelerate / safetensors / pillow / numpy / huggingface_hub / onnxruntime。
 
@@ -93,7 +105,10 @@ python scripts\download_models.py --set sd15 --proxy http://127.0.0.1:7897
 ```powershell
 start.bat          # 或 .venv\Scripts\python.exe app.py --port 8790
 ```
-浏览器打开 `http://127.0.0.1:8790`。
+```bash
+./start.sh         # macOS / Linux（或 .venv/bin/python app.py --port 8790）
+```
+浏览器打开 `http://127.0.0.1:8790`。macOS 上下载底模同样用 `.venv/bin/python scripts/download_models.py --set sd15`（或 `sdxl-base` / `animagine` / `tagger` 等）。
 
 ### 4) WebUI 流程
 1. **训练素材**：点「选择文件夹…」选放图片的文件夹 → 「扫描」（可先点 **自动打标（WD14）** 生成 .txt）
@@ -158,6 +173,7 @@ lowres, bad anatomy, …
 - 自动打标模型为 CPU 推理（ONNX Runtime）；训练只用 UNet LoRA（不训练文本编码器）
 - NVIDIA CUDA（cu130 / cu126 / cu118）与 XPU 共用同一套训练代码路径，但作者本机无 N 卡，**CUDA 未在真机实测**；估算器的 CUDA 速度/显存常数为经验值，训练开始后按实测 s/步 更新 ETA
 - RTX 20 / GTX 16 等无原生 bf16 的旧卡：SDXL 精度选 `fp16`（选 `auto` 也会自动回落到 fp16）；`cu118` 轮子锁定 torch 2.7.1
+- Apple Silicon（MPS / Metal）：作者没有 Mac，**未在真机实测**；仅 macOS 13+ 可用；MPS autocast 只支持 fp16（auto/bf16 按 fp16 运行）；16GB 统一内存的 M6 跑 SDXL 1024 容易内存不足（建议 24–32GB 或 SD1.5）；网页「选择文件夹…」弹窗需要带 Tk 的 Python（可用「浏览」/粘贴路径代替）
 - WebUI 只监听 `127.0.0.1`，请勿暴露公网
 
 ## License
