@@ -104,6 +104,15 @@ def resolve_device(backend: str, dtype_pref: str = "auto", auto_gpu: str = "fp16
             except Exception:  # noqa: BLE001
                 pass
         return "cuda", "cuda:0", dt
+    if backend in ("mps", "metal", "apple"):
+        mps_b = getattr(torch.backends, "mps", None)
+        if mps_b is None or not mps_b.is_available():
+            raise RuntimeError(
+                "MPS 不可用：仅 macOS 13+ 的 Apple Silicon（M1–M6）可用。"
+                "Apple 芯片上请安装 macOS 默认版 PyTorch：pip install torch（自带 MPS）。")
+        # MPS autocast 只支持 fp16（auto / bf16 一律按 fp16）
+        dt = dtype_pref if dtype_pref in ("fp16", "fp32") else "fp16"
+        return "mps", "mps", dt
     raise ValueError(f"未知后端: {backend}")
 
 
@@ -117,6 +126,10 @@ def _empty_cache(dev_type: str) -> None:
             torch.cuda.empty_cache()
         elif dev_type == "xpu" and hasattr(torch, "xpu") and torch.xpu.is_available():
             torch.xpu.empty_cache()
+        elif dev_type == "mps":
+            mps_b = getattr(torch.backends, "mps", None)
+            if mps_b is not None and mps_b.is_available():
+                torch.mps.empty_cache()
     except Exception:  # noqa: BLE001
         pass
 
@@ -127,6 +140,10 @@ def _device_mem_gb(dev_type: str) -> float | None:
             return round(torch.cuda.max_memory_allocated() / 1024 ** 3, 2)
         if dev_type == "xpu" and hasattr(torch, "xpu"):
             fn = getattr(torch.xpu, "max_memory_allocated", None)
+            if fn:
+                return round(fn() / 1024 ** 3, 2)
+        if dev_type == "mps":
+            fn = getattr(getattr(torch, "mps", None), "driver_allocated_memory", None)
             if fn:
                 return round(fn() / 1024 ** 3, 2)
     except Exception:  # noqa: BLE001
@@ -303,7 +320,7 @@ def load_unet(unet_dir: str, dev_type: str, dev: str, dtype_name: str,
         with torch.no_grad():
             if dev_type != "cpu" and dtype_name in ("fp16", "bf16"):
                 with torch.amp.autocast(dev_type, dtype=want_dtype):
-                    z = torch.randn(1, 4, 64, 64, device=dev, dtype=want_dtype)
+                    z = torch.randn(1, 4, 64, 64, device=dev).to(want_dtype)
                     t = torch.tensor([500], device=dev)
                     c = torch.zeros(1, 77, 768, device=dev, dtype=want_dtype)
                     out = unet(z, t, encoder_hidden_states=c).sample
@@ -731,7 +748,7 @@ def _run_training_sdxl(cfg: dict, log: Logger) -> int:
         with torch.no_grad():
             if dev_type != "cpu" and dtype_name in ("fp16", "bf16"):
                 with torch.amp.autocast(dev_type, dtype=want_dtype):
-                    z = torch.randn(1, 4, 64, 64, device=dev, dtype=want_dtype)
+                    z = torch.randn(1, 4, 64, 64, device=dev).to(want_dtype)
                     t = torch.tensor([500], device=dev)
                     c = torch.zeros(1, 77, 2048, device=dev, dtype=want_dtype)
                     te = torch.zeros(1, 1280, device=dev, dtype=want_dtype)
