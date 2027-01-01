@@ -6,9 +6,11 @@
   cu130   —— NVIDIA CUDA 13.0（最新，新卡/新驱动）
   cu126   —— NVIDIA CUDA 12.6（主流，RTX 20/30/40/50）
   cu118   —— NVIDIA CUDA 11.8（旧卡/老驱动）
+  mps     —— Apple Silicon GPU（Metal / PyTorch MPS，M1–M6；仅 macOS 13+）
   cpu     —— 纯 CPU（兜底）
 
 「后端」指的是要安装哪一种 torch 轮子；运行时设备由 torch 检测得到。
+（mps 是 macOS arm64 默认 PyTorch 轮子自带，无需单独 index。）
 """
 from __future__ import annotations
 
@@ -69,6 +71,19 @@ BACKENDS = [
         "device_type": "cuda",
     },
     {
+        "id": "mps",
+        "kind": "mps",
+        "label": "Apple Silicon GPU (Metal / MPS)",
+        "short": "Apple MPS",
+        "torch_version": "PyTorch（macOS arm64 默认轮子）",
+        "index": "",
+        "install": "pip install torch（macOS 默认轮子已含 MPS，或 ./setup/install_backend.sh mps）",
+        "hint": "Apple M1–M6 芯片：Metal GPU 训练、统一内存。仅 macOS 13+ 的 Apple Silicon 可用；"
+                "SDXL 建议 24–32GB 统一内存，16GB 版建议 SD1.5。",
+        "cuda_series": None,
+        "device_type": "mps",
+    },
+    {
         "id": "cpu",
         "kind": "cpu",
         "label": "CPU（兜底）",
@@ -76,7 +91,7 @@ BACKENDS = [
         "torch_version": "2.14.1+cpu",
         "index": f"{PYTORCH_INDEX}/cpu",
         "install": "setup\\install_backend.ps1 -Backend cpu",
-        "hint": "没有任何 GPU 时的兜底。512 分辨率约 12 秒/步（原 DSH 实测）。",
+        "hint": "没有任何 GPU 时的兜底。512 分辨率约 6 秒/步（Core Ultra 5 338H 实测）。",
         "cuda_series": None,
         "device_type": "cpu",
     },
@@ -115,6 +130,8 @@ def probe_environment(refresh: bool = False) -> dict:
         "cuda_device": "",
         "xpu_available": False,
         "xpu_device": "",
+        "mps_available": False,
+        "mps_device": "",
         "error": "",
         "backends": [],
     }
@@ -137,6 +154,13 @@ def probe_environment(refresh: bool = False) -> dict:
                     info["xpu_device"] = xpu.get_device_name(0)
                 except Exception:  # noqa: BLE001
                     info["xpu_device"] = "Intel XPU"
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            mps_b = getattr(torch.backends, "mps", None)
+            if mps_b is not None and mps_b.is_available():
+                info["mps_available"] = True
+                info["mps_device"] = "Apple Silicon GPU (Metal)"
         except Exception:  # noqa: BLE001
             pass
     except Exception as e:  # noqa: BLE001
@@ -164,6 +188,15 @@ def probe_environment(refresh: bool = False) -> dict:
                 reason = f"当前装的是 {BACKEND_BY_ID[info['torch_build']]['short']} 版 torch，不是 {b['short']}"
             else:
                 reason = f"未安装 CUDA 版 torch（当前 {info['torch']}）"
+        elif b["kind"] == "mps":
+            avail = bool(info["mps_available"])
+            if not avail:
+                if sys.platform != "darwin":
+                    reason = "仅 macOS 的 Apple Silicon（M1–M6）可用（当前系统不是 macOS）"
+                elif info["torch_build"] in ("xpu",) or str(info["torch_build"]).startswith("cu"):
+                    reason = f"当前 torch（{info['torch']}）不是 macOS arm64 版；Apple 芯片请安装默认轮子：pip install torch"
+                else:
+                    reason = "已装 torch 但 MPS 不可用（需要 Apple Silicon Mac + macOS 13+）"
         else:  # cpu
             avail = info["torch"] is not None
             if not avail:
