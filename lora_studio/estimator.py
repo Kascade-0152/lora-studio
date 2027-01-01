@@ -17,17 +17,21 @@ SEC_PER_STEP = {
     ("sd15", "cpu"): 6.0,
     ("sd15", "xpu"): 0.70,
     ("sd15", "cuda"): 0.35,
+    ("sd15", "mps"): 1.80,
     ("sdxl", "cpu"): 60.0,
     ("sdxl", "xpu"): 2.20,
     ("sdxl", "cuda"): 1.00,
+    ("sdxl", "mps"): 5.00,
 }
 BASIS = {
     ("sd15", "cpu"): "本机实测换算（SD1.5 CPU @512 ≈ 6 秒/步，Core Ultra 5 338H；旧机 i5 约 12.5 秒/步）",
     ("sd15", "xpu"): "本机实测换算（SD1.5 XPU 核显 @512，bf16 ≈ 0.7 秒/步稳态；每个新分辨率桶首次约 7 秒编译）",
     ("sd15", "cuda"): "经验参考（N 卡未实测，开始训练后按实测 s/step 更新）",
+    ("sd15", "mps"): "经验估算（Apple Silicon MPS fp16 未实测，开始训练后按实测 s/step 更新）",
     ("sdxl", "cpu"): "估算换算（SDXL CPU @1024 很慢，仅作参考）",
     ("sdxl", "xpu"): "本机实测换算（SDXL XPU 核显 @1024，bf16 ≈ 2.2 秒/步稳态；每个新分辨率桶首次约 10 秒编译）",
     ("sdxl", "cuda"): "经验参考（N 卡未实测，开始训练后按实测 s/step 更新）",
+    ("sdxl", "mps"): "经验估算（Apple Silicon MPS fp16 未实测，开始训练后按实测 s/step 更新）",
 }
 
 # ---- 内存 / 显存模型（GB）----
@@ -106,6 +110,14 @@ def estimate(cfg: dict, env: dict | None = None) -> dict:
         mem_basis = "实测基准 + 估算放大"
         mem_ok_hint = ("16GB 内存：SD1.5 512 可跑；SDXL 建议 24–32GB 空闲内存"
                        if family == "sdxl" else "16GB 内存机器：512 可跑；768 建议关掉其他程序")
+    elif backend == "mps":
+        mem_unit = "GB 统一内存 (Unified Memory，CPU 与 GPU 共用)"
+        mem_label = "统一内存占用"
+        mem_detail = ("fp16 UNet 权重 " + ("5.2GB" if family == "sdxl" else "1.75GB")
+                      + " + 激活 + Metal 运行时；Apple 芯片 GPU 可用上限约为物理内存的 75%")
+        mem_basis = "工程估算（Apple Silicon 未实测）"
+        mem_ok_hint = ("M6 最高 32GB 统一内存：SDXL 1024 建议 24–32GB；16GB 版建议 SD1.5 或开梯度检查点"
+                       if family == "sdxl" else "16GB 及以上：512/768 都可；8GB 机器请关掉其他程序")
     elif backend == "xpu":
         mem_unit = "GB 共享内存（核显与系统 RAM 共用）"
         mem_label = "共享内存占用"
@@ -135,7 +147,7 @@ def estimate(cfg: dict, env: dict | None = None) -> dict:
     eta_seconds = total_steps * sec_step if total_steps else 0
     eta_text = _fmt_duration(eta_seconds) if eta_seconds else "—"
     eta_basis = BASIS.get((family, backend), "经验估算")
-    if kind == "gpu" and not backend.startswith("xpu"):
+    if backend.startswith("cu") or backend == "cuda":
         eta_text = f"{eta_text}（N 卡未实测，训练后按实测 s/step 更新）"
 
     # ---------- 告警 / 建议 ----------
@@ -159,6 +171,8 @@ def estimate(cfg: dict, env: dict | None = None) -> dict:
         warnings.append(f"rank={rank} 偏大（SD1.5 LoRA 常用 8–16），显存和文件都会变大。")
     if family == "sdxl" and backend == "cpu":
         warnings.append("SDXL 在 CPU 上非常慢（分钟级/步），仅建议验证流程用。")
+    if backend == "mps" and family == "sdxl":
+        warnings.append("SDXL 在 Apple 芯片上统一内存占用约 11GB+：16GB 内存的 Mac 容易内存不足，建议 24–32GB 或改用 SD1.5。")
     if not grad_ckpt and kind == "gpu" and mem_gb > 12:
         warnings.append(f"关闭梯度检查点后显存约需 {mem_gb} GB，容易 OOM，建议打开梯度检查点。")
     if dtype not in ("auto", "fp16", "bf16", "fp32"):
