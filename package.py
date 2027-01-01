@@ -22,7 +22,7 @@ from lora_studio import __version__  # noqa: E402
 
 INCLUDE = [
     "app.py", "server.py", "train_worker.py", "package.py",
-    "start.bat", "config.example.json", "README.md", "LICENSE",
+    "start.bat", "start.sh", "config.example.json", "README.md", "LICENSE",
     "THIRD_PARTY_NOTICES.md", ".gitignore",
     "lora_studio", "web", "setup", "scripts",
 ]
