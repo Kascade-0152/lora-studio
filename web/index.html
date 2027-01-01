@@ -405,6 +405,15 @@ async function init() {
   $('dtype').value = c.default_dtype || 'auto';
   $('threads').value = c.threads_cpu || 10;
   S.backend = c.default_backend || 'xpu';
+  {
+    // 当前默认后端在本机不可用时，自动选第一个可用设备（如 Apple MPS / CPU）
+    const _bs = (st.env && st.env.backends) || [];
+    const _cur = _bs.find(b => b.id === S.backend);
+    if (!_cur || !_cur.available) {
+      const _first = _bs.find(b => b.available);
+      if (_first) S.backend = _first.id;
+    }
+  }
 
   // 模型注册表
   S.models = st.models || []; S.vaes = st.vaes || []; S.tagger = st.tagger || null;
@@ -509,7 +518,8 @@ function renderDevices(env, nvidiaSmi) {
   $('envMeta').innerHTML = env.torch
     ? `<span class="pill ${env.torch_build==='xpu'?'acc':''}">torch ${esc(env.torch)}</span> ` +
       (env.xpu_available ? `<span class="pill ok">XPU: ${esc(env.xpu_device||'可用')}</span> ` : '') +
-      (env.cuda_available ? `<span class="pill ok">CUDA: ${esc(env.cuda_device||'可用')}</span>` : '')
+      (env.cuda_available ? `<span class="pill ok">CUDA: ${esc(env.cuda_device||'可用')}</span> ` : '') +
+      (env.mps_available ? `<span class="pill ok">MPS: ${esc(env.mps_device||'可用')}</span>` : '')
     : `<span class="pill bad">torch 未安装</span>`;
   const box = $('devices');
   box.innerHTML = '';
